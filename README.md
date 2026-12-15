@@ -1,2 +1,2 @@
 # rtc
-cloudflare worker
+cloudflare worker for webrtc
