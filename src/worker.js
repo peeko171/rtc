@@ -2,6 +2,10 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CODE_REGEX = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
 const TURNIX_ICE_URL = 'https://turnix.io/api/v1/credentials/ice';
 const TURNIX_EU_REGION = 'eu-central';
+const EXPRESSTURN_URLS = [
+  'turn:free.expressturn.com:3478?transport=udp',
+  'turn:free.expressturn.com:3478?transport=tcp',
+];
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -86,6 +90,28 @@ async function handleTurnRequest(request, env) {
     region,
     iceServers: parsed.iceServers,
     expiresAt: parsed.expiresAt ?? null,
+  });
+}
+
+function handleSpectatorTurnRequest(env) {
+  const username = env.EXPRESSTURN_USERNAME;
+  const password = env.EXPRESSTURN_PASSWORD;
+  if (!username || !password) {
+    return jsonResponse(
+      { error: 'EXPRESSTURN_USERNAME / EXPRESSTURN_PASSWORD is not configured' },
+      500
+    );
+  }
+
+  return jsonResponse({
+    provider: 'expressturn',
+    iceServers: [
+      {
+        urls: EXPRESSTURN_URLS,
+        username,
+        credential: password,
+      },
+    ],
   });
 }
 
@@ -357,15 +383,24 @@ export default {
         turnProvider: 'turnix',
         turnRegion: region,
         turnConfigured: Boolean(env.TURNIX_API_TOKEN),
+        spectatorTurnProvider: 'expressturn',
+        spectatorTurnConfigured: Boolean(env.EXPRESSTURN_USERNAME && env.EXPRESSTURN_PASSWORD),
         features: {
           roomSignaling: true,
           spectatorSignaling: true,
+          spectatorTurnRelay: true,
         },
       });
     }
 
+    // Turnix credentials for chat / hot-seat / link-cable (unchanged).
     if (path === '/api/turn' && request.method === 'POST') {
       return handleTurnRequest(request, env);
+    }
+
+    // ExpressTURN credentials for spectator streaming only.
+    if (path === '/api/spectator/turn' && request.method === 'POST') {
+      return handleSpectatorTurnRequest(env);
     }
 
     if (path === '/api/rooms' && request.method === 'POST') {
