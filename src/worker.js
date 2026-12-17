@@ -417,7 +417,7 @@ export default {
       return jsonResponse({ code: generateRoomCode() });
     }
 
-    const wirelessRoomMatch = path.match(/^\\/api\\/wireless\\/rooms\\/([A-Z2-9]{6})$/i);
+    const wirelessRoomMatch = path.match(/^\/api\/wireless\/rooms\/([A-Z2-9]{6})$/i);
     if (wirelessRoomMatch) {
       const code = wirelessRoomMatch[1].toUpperCase();
       if (!CODE_REGEX.test(code)) {
