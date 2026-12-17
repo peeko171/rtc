@@ -7,6 +7,12 @@ const EXPRESSTURN_URLS = [
   'turn:free.expressturn.com:3478?transport=tcp',
 ];
 
+// Wireless link uses direct ICE only: STUN discovery, with no TURN fallback.
+const WIRELESS_STUN_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+];
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -385,7 +391,10 @@ export default {
         turnConfigured: Boolean(env.TURNIX_API_TOKEN),
         spectatorTurnProvider: 'expressturn',
         spectatorTurnConfigured: Boolean(env.EXPRESSTURN_USERNAME && env.EXPRESSTURN_PASSWORD),
+        wirelessIceProvider: 'stun-only-p2p',
         features: {
+          wirelessSignaling: true,
+          wirelessTurnRelay: false,
           roomSignaling: true,
           spectatorSignaling: true,
           spectatorTurnRelay: true,
@@ -396,6 +405,31 @@ export default {
     // Turnix credentials for chat / hot-seat / link-cable (unchanged).
     if (path === '/api/turn' && request.method === 'POST') {
       return handleTurnRequest(request, env);
+    }
+
+    // Wireless link signaling is isolated from chat/hot-seat rooms.
+    // The returned ICE list is STUN-only, so wireless cannot relay through TURN.
+    if (path === '/api/wireless/ice' && request.method === 'GET') {
+      return jsonResponse({ provider: 'stun-only-p2p', iceServers: WIRELESS_STUN_SERVERS });
+    }
+
+    if (path === '/api/wireless/rooms' && request.method === 'POST') {
+      return jsonResponse({ code: generateRoomCode() });
+    }
+
+    const wirelessRoomMatch = path.match(/^\\/api\\/wireless\\/rooms\\/([A-Z2-9]{6})$/i);
+    if (wirelessRoomMatch) {
+      const code = wirelessRoomMatch[1].toUpperCase();
+      if (!CODE_REGEX.test(code)) {
+        return jsonResponse({ error: 'Invalid wireless room code' }, 400);
+      }
+      // A distinct Durable Object name prevents wireless signaling sockets
+      // from colliding with chat/hot-seat/link-cable room sockets.
+      const id = env.ROOMS.idFromName(`wireless:room:${code}`);
+      const stub = env.ROOMS.get(id);
+      const doUrl = new URL(request.url);
+      doUrl.pathname = `/wireless/${code}/ws`;
+      return stub.fetch(new Request(doUrl.toString(), request));
     }
 
     // ExpressTURN credentials for spectator streaming only.
